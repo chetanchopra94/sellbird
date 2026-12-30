@@ -206,3 +206,26 @@ async def test_a_send_that_may_have_gone_out_is_marked_so(tmp_path, uncertain):
     item = await state.get_outbox_item(iid)
     assert item["status"] == "failed"
     assert item["error"].startswith(MAYBE_SENT_PREFIX) is uncertain
+
+
+def test_reading_replies_leaves_mail_unread(monkeypatch):
+    """The mailbox is often shared with ordinary business mail. A plain RFC822
+    fetch sets \\Seen on it; BODY.PEEK[] doesn't."""
+    fetched = []
+
+    class FakeImap:
+        def __init__(self, *args): pass
+        def login(self, *args): pass
+        def select(self, *args): pass
+        def logout(self): pass
+        def search(self, *args): return "OK", [b"1"]
+        def fetch(self, msg_id, parts):
+            fetched.append(parts)
+            return "OK", [(b"1 (BODY[] {3}", b"From: buyer@example.com\r\nMessage-ID: <a@example.com>\r\n\r\nHi")]
+
+    monkeypatch.setattr(smtp_mail.imaplib, "IMAP4_SSL", FakeImap)
+    provider = SimpleNamespace(imap_host="", imap_port=993, imap_user="", imap_pass="",
+                               _parse_rfc822=smtp_mail.SmtpImapProvider._parse_rfc822)
+    replies = smtp_mail.SmtpImapProvider._fetch_unseen(provider, 50)
+    assert [r.from_email for r in replies] == ["buyer@example.com"]
+    assert fetched == ["(BODY.PEEK[])"]

@@ -159,7 +159,7 @@ class SmtpImapProvider(MailProvider):
                 return []
             ids = data[0].split()[-limit:]
             for msg_id in ids:
-                status, parts = conn.fetch(msg_id, "(RFC822)")
+                status, parts = conn.fetch(msg_id, "(BODY.PEEK[])")  # PEEK: don't mark the owner's mail read
                 if status != "OK" or not parts or not isinstance(parts[0], tuple):
                     continue
                 parsed = self._parse_rfc822(parts[0][1])
